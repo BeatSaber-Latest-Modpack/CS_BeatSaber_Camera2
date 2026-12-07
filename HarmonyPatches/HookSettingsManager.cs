@@ -7,7 +7,8 @@ namespace Camera2.HarmonyPatches {
 		public static bool useDepthTexture { get; private set; }
 		static void Postfix(SettingsManager settingsManager) {
 			HookSettingsManager.settingsManager = settingsManager;
-			useDepthTexture = settingsManager.settings.quality.smokeGraphics;
+			// Same condition the game uses to decide if the main camera renders a depth texture
+			useDepthTexture = settingsManager.settings.quality.smokeGraphics || settingsManager.settings.quality.screenDisplacementEffects;
 		}
 	}
 }

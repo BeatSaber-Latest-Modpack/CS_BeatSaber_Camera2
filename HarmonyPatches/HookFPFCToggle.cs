@@ -15,7 +15,6 @@ namespace Camera2.HarmonyPatches {
 		static bool toggledIntoFPFC = false;
 
 		public static bool foundSiraToggle { get; private set; } = false;
-		static PropertyInfo FIELD_SimpleCameraController_AllowInput = null;
 
 		public static void SetFPFCActive(Transform transform, bool isActive = true) {
 			fpfcTransform = transform;
@@ -24,19 +23,14 @@ namespace Camera2.HarmonyPatches {
 			ScenesManager.ActiveSceneChanged();
 		}
 
-		static void Postfix(MonoBehaviour __instance) {
-			var allowInput = true;
+		static void Postfix(MonoBehaviour __instance, MethodBase __originalMethod) {
+			var allowInput = __originalMethod.Name == "Activate";
 
-			if(__instance.transform == fpfcTransform) {
-				if(FIELD_SimpleCameraController_AllowInput != null)
-					allowInput = (bool)FIELD_SimpleCameraController_AllowInput.GetValue(__instance);
-
-				if(allowInput == toggledIntoFPFC)
-					return;
-			}
+			if(__instance.transform == fpfcTransform && allowInput == toggledIntoFPFC)
+				return;
 
 #if DEBUG
-			Plugin.Log.Info(string.Format("HookSiraFPFCToggle: SimpleCameraController.AllowInput => {0}", allowInput));
+			Plugin.Log.Info(string.Format("HookSiraFPFCToggle: CameraController.{0}", __originalMethod.Name));
 #endif
 			SetFPFCActive(__instance.transform, allowInput);
 		}
@@ -47,23 +41,26 @@ namespace Camera2.HarmonyPatches {
 
 		static bool Prepare() => SiraUtilSimpleCameraController != null;
 
-		static MethodBase TargetMethod() {
-			var x = SiraUtilSimpleCameraController.Assembly.GetType("SiraUtil.Tools.FPFC.SimpleCameraController");
+		[HarmonyTargetMethods]
+		static IEnumerable<MethodBase> TargetMethods() {
+			// SiraUtil toggles FPFC through its CameraController since the URP update
+			var x = SiraUtilSimpleCameraController.Assembly.GetType("SiraUtil.Tools.FPFC.CameraController");
 
-			var y = x?.GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance);
-			FIELD_SimpleCameraController_AllowInput = x?.GetProperty("AllowInput");
+			var activate = x?.GetMethod("Activate", BindingFlags.NonPublic | BindingFlags.Instance);
+			var deactivate = x?.GetMethod("Deactivate", BindingFlags.NonPublic | BindingFlags.Instance);
 
-			foundSiraToggle = y != null && FIELD_SimpleCameraController_AllowInput != null;
+			foundSiraToggle = activate != null && deactivate != null;
 
 			if(!foundSiraToggle)
-				return null;
+				yield break;
 
-			return y;
+			yield return activate;
+			yield return deactivate;
 		}
 
 		[HarmonyPatch(typeof(FirstPersonFlyingController), nameof(FirstPersonFlyingController.OnEnable))]
 		static class HookBasegameFPFC {
-			static void Postfix(Transform ____camera) {
+			static void Postfix(Camera ____camera) {
 				if(!foundSiraToggle)
 					SetFPFCActive(____camera.transform);
 			}
