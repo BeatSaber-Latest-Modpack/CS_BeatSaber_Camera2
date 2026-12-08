@@ -4,6 +4,7 @@ using Camera2.Utils;
 using System;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 namespace Camera2.Behaviours {
@@ -83,19 +84,83 @@ namespace Camera2.Behaviours {
 
 	class CamerasViewport : MonoBehaviour {
 		private static Canvas canvas;
+		private Camera viewportCamera;
+		private int viewportLayer;
 
 		public void Awake() {
 			DontDestroyOnLoad(gameObject);
 
+			/*
+			 * With URP + an active XR display, URP does not render Screen Space Overlay UI itself and leaves it
+			 * to the engine, which ends up drawing it into one of the HMD eyes. So instead, just like the games
+			 * own Smooth camera, we use a standalone non-XR camera which renders the views straight to the desktop
+			 */
+			viewportLayer = FindUnusedLayer();
+			// The games URP renderer filters its passes by layer, so our layer needs to be drawn like UI is
+			RendererLayers.Mirror((int)VisibilityLayers.UI, viewportLayer);
+
+			viewportCamera = new GameObject("Cam2_ViewportCamera").AddComponent<Camera>();
+			DontDestroyOnLoad(viewportCamera.gameObject);
+			// Far away so nothing else could possibly be in its view
+			viewportCamera.transform.position = new Vector3(0, -50000f, 0);
+			viewportCamera.clearFlags = CameraClearFlags.SolidColor;
+			viewportCamera.backgroundColor = Color.black;
+			viewportCamera.cullingMask = 1 << viewportLayer;
+			viewportCamera.orthographic = true;
+			viewportCamera.nearClipPlane = 0.1f;
+			viewportCamera.farClipPlane = 10f;
+			viewportCamera.useOcclusionCulling = false;
+			// Render after all the Cam2 cameras so the views are up to date
+			viewportCamera.depth = 10000;
+
+			var cameraData = viewportCamera.GetUniversalAdditionalCameraData();
+			cameraData.renderType = CameraRenderType.Base;
+			cameraData.allowXRRendering = false;
+			cameraData.renderPostProcessing = false;
+			cameraData.renderShadows = false;
+			cameraData.requiresDepthTexture = false;
+			cameraData.requiresColorTexture = false;
+			cameraData.antialiasing = AntialiasingMode.None;
+
+			gameObject.layer = viewportLayer;
 			canvas = gameObject.AddComponent<Canvas>();
-			// I know this logs a stupid warning because VR is active, no way to fix that it seems.
-			canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+			canvas.renderMode = RenderMode.ScreenSpaceCamera;
+			canvas.worldCamera = viewportCamera;
+			canvas.planeDistance = 1f;
+		}
+
+		static int FindUnusedLayer() {
+			var usedByCam2 = Enum.GetValues(typeof(VisibilityLayers)).Cast<int>().ToArray();
+
+			for(var i = 31; i >= 8; i--) {
+				if(string.IsNullOrEmpty(LayerMask.LayerToName(i)) && !usedByCam2.Contains(i))
+					return i;
+			}
+
+			// Shouldnt ever happen - Our camera only renders this layer, so worst case some UI could show up in the desktop view
+			return (int)VisibilityLayers.UI;
+		}
+
+		void OnEnable() {
+			if(viewportCamera != null)
+				viewportCamera.enabled = true;
+		}
+
+		void OnDisable() {
+			if(viewportCamera != null)
+				viewportCamera.enabled = false;
+		}
+
+		void OnDestroy() {
+			if(viewportCamera != null)
+				Destroy(viewportCamera.gameObject);
 		}
 
 		public CameraDesktopView AddNewView() {
 			var img = new GameObject().AddComponent<CameraDesktopView>();
 
-			img.transform.SetParent(gameObject.transform, true); //.parent = gameObject.transform;
+			img.gameObject.layer = viewportLayer;
+			img.transform.SetParent(gameObject.transform, false);
 
 			return img;
 		}
@@ -123,7 +188,12 @@ namespace Camera2.Behaviours {
 		CameraDesktopView GetViewAtPoint(Vector2 point, ref CamAction actionAtPoint) {
 			// This should already be sorted in the correct order
 			foreach(var camScreen in GetComponentsInChildren<CameraDesktopView>(false).Reverse()) {
-				var d = new Rect(camScreen.rekt.position, camScreen.rekt.rect.size);
+				// The canvas is not an overlay, so the RectTransforms are in world space - Work out the screen rect from the anchors
+				var screenSize = new Vector2(Screen.width, Screen.height);
+				var d = new Rect(
+					Vector2.Scale(camScreen.rekt.anchorMin, screenSize),
+					Vector2.Scale(camScreen.rekt.anchorMax - camScreen.rekt.anchorMin, screenSize)
+				);
 
 				if(d.Contains(point) && (!camScreen.cam.settings.isScreenLocked || UI.SettingsView.cam == camScreen.cam)) {
 					var relativeCursorPos = point - d.position;
