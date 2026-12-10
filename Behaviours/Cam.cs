@@ -114,7 +114,10 @@ namespace Camera2.Behaviours {
 		}
 
 		static readonly HashSet<string> CameraBehavioursToDestroy = new HashSet<string>() { 
-			"AudioListener", "LIV", "MainCamera", "MeshCollider", "TrackedPoseDriver", "DepthTextureController"
+			"AudioListener", "LIV", "MainCamera", "MeshCollider", "TrackedPoseDriver", "DepthTextureController",
+			// SiraUtil's FPFC controller (added to the main camera when launched with fpfc). It requires TrackedPoseDriver,
+			// so it has to go too, and before it, or Unity refuses to remove the TrackedPoseDriver.
+			"CameraController"
 		};
 
 		public void Init(string name, CameraDesktopView presentor = null, bool loadConfig = false, bool rename = false) {
@@ -157,8 +160,13 @@ namespace Camera2.Behaviours {
 			foreach(Transform child in camClone.transform)
 				Destroy(child.gameObject);
 
+			// TrackedPoseDriver last: components that require it must be removed first
+			foreach(var component in camClone.GetComponents<Behaviour>()) {
+				var typeName = component.GetType().Name;
+				if(typeName != "TrackedPoseDriver" && CameraBehavioursToDestroy.Contains(typeName)) DestroyImmediate(component);
+			}
 			foreach(var component in camClone.GetComponents<Behaviour>())
-				if(CameraBehavioursToDestroy.Contains(component.GetType().Name)) DestroyImmediate(component);
+				if(component.GetType().Name == "TrackedPoseDriver") DestroyImmediate(component);
 
 			camClone.transform.SetParent(transform, false);
 			Destroy(cloneHolder);
