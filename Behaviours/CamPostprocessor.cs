@@ -45,22 +45,41 @@ namespace Camera2.Behaviours {
 			this.cam = cam;
 		}
 
-		void OnDisable() {
-			
+		static CommandBuffer cmd;
+		static readonly List<RenderTexture> temporaries = new List<RenderTexture>();
+
+		// URP never calls OnRenderImage, so we post process the cameras output in place once it is done rendering
+		void OnEnable() {
+			// Unity does not allow creating this while the component is being constructed
+			cmd ??= new CommandBuffer() { name = "Camera2 PostProcessing" };
+
+			RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
 		}
 
-		void OnRenderImage(RenderTexture _src, RenderTexture dest) {
-			if(enabled && Plugin.ShaderMat_LuminanceKey) {
+		void OnDisable() {
+			RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+		}
+
+		void OnEndCameraRendering(ScriptableRenderContext context, Camera camera) {
+			if(cam == null || camera != cam.UCamera)
+				return;
+
+			var target = cam.renderTexture;
+
+			if(target != null && Plugin.ShaderMat_LuminanceKey) {
 				Plugin.ShaderMat_LuminanceKey.SetFloat(Threshold, settings.PostProcessing.transparencyThreshold);
 				Plugin.ShaderMat_LuminanceKey.SetFloat(HasDepth, cam.UCamera.depthTextureMode != DepthTextureMode.None ? 1 : 0);
 
-				RenderTexture main = _src;
+				var desc = target.descriptor;
+				desc.msaaSamples = 1;
+				desc.depthBufferBits = 0;
+
+				RenderTexture main = target;
 
 				void Apply(Material mat) {
-					RenderTexture temp = RenderTexture.GetTemporary(main.descriptor);
-					Graphics.Blit(main, temp, mat);
-					if(main != _src)
-						RenderTexture.ReleaseTemporary(main);
+					var temp = RenderTexture.GetTemporary(desc);
+					temporaries.Add(temp);
+					cmd.Blit(main, temp, mat);
 
 					main = temp;
 				}
@@ -84,16 +103,16 @@ namespace Camera2.Behaviours {
 				if(cam.isCurrentlySelectedInSettings)
 					Apply(Plugin.ShaderMat_Outline);
 
-				//if(settings.PostProcessing.chromaticAberrationAmount > 0) {
-				//	Plugin.ShaderMat_CA.SetFloat(ChromaticAberration, settings.PostProcessing.chromaticAberrationAmount / 1000);
-				//	Graphics.Blit(dest, dest, Plugin.ShaderMat_CA);
-				//}
+				cmd.Blit(main, target);
 
-				Graphics.Blit(main, dest);
-				if(main != _src)
-					RenderTexture.ReleaseTemporary(main);
-			} else {
-				Graphics.Blit(_src, dest);
+				// Material properties are shared between cameras, so the commands need to go out before the next camera changes them
+				context.ExecuteCommandBuffer(cmd);
+				context.Submit();
+				cmd.Clear();
+
+				foreach(var temp in temporaries)
+					RenderTexture.ReleaseTemporary(temp);
+				temporaries.Clear();
 			}
 
 			cam.PostprocessCompleted();

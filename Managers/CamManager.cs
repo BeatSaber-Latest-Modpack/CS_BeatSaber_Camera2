@@ -34,6 +34,12 @@ namespace Camera2.Managers {
 
 			XRSettings.gameViewRenderMode = GameViewRenderMode.None;
 
+			// With URP the XR mirror view is driven by the display subsystem, same as the games Smooth camera does it
+			var displays = new List<XRDisplaySubsystem>();
+			SubsystemManager.GetSubsystems(displays);
+			foreach(var display in displays)
+				display.SetPreferredMirrorBlitMode(XRMirrorViewBlitMode.None);
+
 			new GameObject("Cam2_Positioner", typeof(CamPositioner));
 		}
 

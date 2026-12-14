@@ -5,6 +5,12 @@ using UnityEngine;
 namespace Camera2.HarmonyPatches {
 	[HarmonyPatch(typeof(StretchableObstacle), nameof(StretchableObstacle.SetAllProperties))]
 	static class TransparentWalls {
+		// Only for our own layers, which the games renderer knows nothing about
+		static void MoveToLayer(GameObject gameObject, VisibilityLayers layer) {
+			RendererLayers.Mirror(gameObject.layer, (int)layer);
+			gameObject.layer = (int)layer;
+		}
+
 		static void Postfix(Transform ____obstacleCore, ParametricBoxFakeGlowController ____obstacleFakeGlow, MaterialPropertyBlockController[] ____materialPropertyBlockControllers) {
 			if(____obstacleCore != null) {
 				// No-Bloom inner wall texture thingy
@@ -13,10 +19,10 @@ namespace Camera2.HarmonyPatches {
 
 					// This is PROBABLY not perfect, we'll have to see if this breaks at some point
 					if(____materialPropertyBlockControllers.Length > 1)
-						____materialPropertyBlockControllers[1].gameObject.layer = (int)VisibilityLayers.WallTextures;
+						MoveToLayer(____materialPropertyBlockControllers[1].gameObject, VisibilityLayers.WallTextures);
 				}
 
-				____obstacleCore.gameObject.layer = (int)VisibilityLayers.WallTextures;
+				MoveToLayer(____obstacleCore.gameObject, VisibilityLayers.WallTextures);
 			}
 
 			//____obstacleFakeGlow.enabled = false;

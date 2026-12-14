@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Camera2.Behaviours {
 
@@ -102,8 +103,14 @@ namespace Camera2.Behaviours {
 		}
 
 		internal void UpdateDepthTextureActive() {
-			if(UCamera != null)
-				UCamera.depthTextureMode = HookSettingsManager.useDepthTexture || settings?.PostProcessing.forceDepthTexture == true ? DepthTextureMode.Depth : DepthTextureMode.None;
+			if(UCamera == null)
+				return;
+
+			var useDepth = HookSettingsManager.useDepthTexture || settings?.PostProcessing.forceDepthTexture == true;
+
+			UCamera.depthTextureMode = useDepth ? DepthTextureMode.Depth : DepthTextureMode.None;
+			// URP ignores depthTextureMode, it only renders a depth texture when asked to through its camera data
+			UCamera.GetUniversalAdditionalCameraData().requiresDepthTexture = useDepth;
 		}
 
 		static readonly HashSet<string> CameraBehavioursToDestroy = new HashSet<string>() { 
@@ -122,7 +129,11 @@ namespace Camera2.Behaviours {
 			this.name = name;
 			previewImage = presentor;
 
-			var camClone = Instantiate(SceneUtil.GetMainCameraButReally(), Vector3.zero, Quaternion.identity, transform);
+			// Cloning into an inactive parent so the components we strip below never get to Awake (MainCamera would initialize LIV)
+			var cloneHolder = new GameObject("Cam2_CloneHolder");
+			cloneHolder.SetActive(false);
+
+			var camClone = Instantiate(SceneUtil.GetMainCameraButReally(), Vector3.zero, Quaternion.identity, cloneHolder.transform);
 			camClone.name = "Cam";
 
 			UCamera = camClone.GetComponent<Camera>();
@@ -130,7 +141,13 @@ namespace Camera2.Behaviours {
 			UCamera.enabled = false;
 			UCamera.tag = "Untagged";
 			UCamera.clearFlags = CameraClearFlags.SolidColor;
-			UCamera.stereoTargetEye = StereoTargetEyeMask.None;
+
+			// Same setup the game uses for its own desktop (Smooth) camera: A standalone, non-XR URP camera
+			var cameraData = UCamera.GetUniversalAdditionalCameraData();
+			cameraData.renderType = CameraRenderType.Base;
+			cameraData.allowXRRendering = false;
+			cameraData.cameraStack?.Clear();
+
 			UpdateDepthTextureActive();
 
 			transformchain = new TransformChain(transform, UCamera.transform);
@@ -142,6 +159,9 @@ namespace Camera2.Behaviours {
 
 			foreach(var component in camClone.GetComponents<Behaviour>())
 				if(CameraBehavioursToDestroy.Contains(component.GetType().Name)) DestroyImmediate(component);
+
+			camClone.transform.SetParent(transform, false);
+			Destroy(cloneHolder);
 
 
 			//Cloning post process stuff to make it controlable on a per camera basis

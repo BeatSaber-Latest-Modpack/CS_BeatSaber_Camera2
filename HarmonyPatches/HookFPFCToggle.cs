@@ -63,7 +63,7 @@ namespace Camera2.HarmonyPatches {
 
 		[HarmonyPatch(typeof(FirstPersonFlyingController), nameof(FirstPersonFlyingController.OnEnable))]
 		static class HookBasegameFPFC {
-			static void Postfix(Transform ____camera) {
+			static void Postfix(Camera ____camera) {
 				if(!foundSiraToggle)
 					SetFPFCActive(____camera.transform);
 			}
