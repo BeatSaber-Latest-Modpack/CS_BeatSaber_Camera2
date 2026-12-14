@@ -139,6 +139,7 @@ namespace Camera2.UI {
 					cam.settings.targetPos = new UnityEngine.Vector3(0, 1.5f, 1f);
 				}
 				cam.settings.targetRot = UnityEngine.Vector3.zero;
+				NotifyPropertyChanged("xRotation");
 				cam.settings.type = value;
 				// Has to be closed before its tab is toggled, Unity doesn't allow moving it back while that happens
 				if(typeInput != null)
