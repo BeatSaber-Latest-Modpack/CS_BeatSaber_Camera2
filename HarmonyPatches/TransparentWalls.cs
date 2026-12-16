@@ -22,7 +22,15 @@ namespace Camera2.HarmonyPatches {
 						MoveToLayer(____materialPropertyBlockControllers[1].gameObject, VisibilityLayers.WallTextures);
 				}
 
-				MoveToLayer(____obstacleCore.gameObject, VisibilityLayers.WallTextures);
+				/*
+				 * With Screen Displacement Effects on and wall quality High, the game puts the wall core on its
+				 * ScreenDisplacement layer. Only the games ScreenDisplacementEffectRendererFeature draws that layer,
+				 * after it grabbed the screen. Moved to our layer, the core got drawn in the normal transparent pass
+				 * instead, before any grab exists for our cameras, and came out black. So it stays on that layer and
+				 * our cameras show or hide it through the layer itself (See CameraSettings.ApplyLayerBitmask)
+				 */
+				if(____obstacleCore.gameObject.layer != VisibilityLayersUtil.ScreenDisplacement)
+					MoveToLayer(____obstacleCore.gameObject, VisibilityLayers.WallTextures);
 			}
 
 			//____obstacleFakeGlow.enabled = false;

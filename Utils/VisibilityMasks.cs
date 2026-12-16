@@ -1,4 +1,5 @@
 ﻿using System;
+using UnityEngine;
 
 namespace Camera2.Utils {
 	enum VisibilityLayers : int {
@@ -15,6 +16,13 @@ namespace Camera2.Utils {
 		CustomNotes = 24,
 		WallTextures = 25,
 		PlayerPlattform = 28
+	}
+
+	static class VisibilityLayersUtil {
+		// The games own layer for walls drawn with the screen displacement effect, -1 if it does not exist
+		public static readonly int ScreenDisplacement = LayerMask.NameToLayer("ScreenDisplacement");
+
+		public static int ScreenDisplacementMask => ScreenDisplacement < 0 ? 0 : 1 << ScreenDisplacement;
 	}
 
 	[Flags]

@@ -165,8 +165,11 @@ namespace Camera2.Configuration {
 		public void ApplyLayerBitmask() {
 			VisibilityMasks maskBuilder = visibleObjects.EverythingElse ? (VisibilityMasks)CamManager.clearedBaseCullingMask : 0;
 
+			// Wall cores drawn with the screen displacement effect stay on the games layer (See TransparentWalls)
+			maskBuilder &= (VisibilityMasks)~VisibilityLayersUtil.ScreenDisplacementMask;
+
 			if(visibleObjects.Walls == WallVisiblity.Visible || (ModmapExtensions.autoOpaqueWalls && HookLeveldata.isWallMap)) {
-				maskBuilder |= VisibilityMasks.Walls | VisibilityMasks.WallTextures;
+				maskBuilder |= VisibilityMasks.Walls | VisibilityMasks.WallTextures | (VisibilityMasks)VisibilityLayersUtil.ScreenDisplacementMask;
 			} else if(visibleObjects.Walls == WallVisiblity.Transparent) {
 				maskBuilder |= VisibilityMasks.Walls;
 			}
