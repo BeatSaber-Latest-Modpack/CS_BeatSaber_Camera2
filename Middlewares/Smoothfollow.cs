@@ -133,15 +133,9 @@ namespace Camera2.Middlewares {
 					targetRotation = parentToUse.localRotation;
 
 					if(settings.type == Configuration.CameraType.FirstPerson && (HookRoomAdjust.position != Vector3.zero || HookRoomAdjust.rotation != Quaternion.identity)) {
-						if(!HookFPFCToggle.isInFPFC) {
-							targetPosition = (HookRoomAdjust.rotation * targetPosition) + HookRoomAdjust.position;
-							targetRotation = HookRoomAdjust.rotation * targetRotation;
-						} else {
-							//var parentsParent = parentToUse.parent;
-							//var parentsParentLocalRotation = parentsParent.rotation;
-							//targetPosition += parentsParent.localPosition;
-							//targetRotation *= Quaternion.Inverse(parentsParentLocalRotation);
-						}
+						// SiraUtil's FPFC also moves the camera locally, below the room offset, so this applies there too
+						targetPosition = (HookRoomAdjust.rotation * targetPosition) + HookRoomAdjust.position;
+						targetRotation = HookRoomAdjust.rotation * targetRotation;
 					}
 				} else {
 					targetPosition = parentToUse.position;
