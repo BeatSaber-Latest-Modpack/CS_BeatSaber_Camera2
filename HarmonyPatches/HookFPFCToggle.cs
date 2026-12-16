@@ -29,6 +29,10 @@ namespace Camera2.HarmonyPatches {
 			if(__instance.transform == fpfcTransform && allowInput == toggledIntoFPFC)
 				return;
 
+			// Every scene has its own controller, and the one of the scene being left turns off after the new one turned on
+			if(!allowInput && toggledIntoFPFC && fpfcTransform && __instance.transform != fpfcTransform)
+				return;
+
 #if DEBUG
 			Plugin.Log.Info(string.Format("HookSiraFPFCToggle: CameraController.{0}", __originalMethod.Name));
 #endif
